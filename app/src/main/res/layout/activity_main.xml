@@ -7,6 +7,7 @@
     android:background="#121212"
     tools:context=".MainActivity">
 
+    <!-- Nagłówek -->
     <TextView
         android:id="@+id/tvTitle"
         android:layout_width="wrap_content"
@@ -15,12 +16,13 @@
         android:textSize="48sp"
         android:textStyle="bold"
         android:textColor="#BB86FC"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="32dp"
         android:letterSpacing="0.05"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
+    <!-- Status -->
     <TextView
         android:id="@+id/tvStatus"
         android:layout_width="wrap_content"
@@ -28,18 +30,19 @@
         android:text="System Gotowy"
         android:textSize="18sp"
         android:textColor="#B0B0B0"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="8dp"
         app:layout_constraintTop_toBottomOf="@id/tvTitle"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
+    <!-- Ustawienia IP -->
     <LinearLayout
         android:id="@+id/layoutSettings"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:paddingHorizontal="24dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="16dp"
         app:layout_constraintTop_toBottomOf="@id/tvStatus">
 
         <EditText
@@ -71,25 +74,15 @@
             android:inputType="textUri" />
     </LinearLayout>
 
-    <Switch
-        android:id="@+id/switchVision"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Enable Vision"
-        android:textColor="#FFFFFF"
-        android:layout_marginTop="8dp"
-        app:layout_constraintTop_toBottomOf="@id/layoutSettings"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
-
+    <!-- Okno transkrypcji -->
     <ScrollView
         android:id="@+id/scrollTranscript"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_margin="16dp"
+        android:layout_margin="24dp"
         android:background="#1E1E1E"
-        android:padding="12dp"
-        app:layout_constraintTop_toBottomOf="@id/switchVision"
+        android:padding="16dp"
+        app:layout_constraintTop_toBottomOf="@id/layoutSettings"
         app:layout_constraintBottom_toTopOf="@id/layoutButtons"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -105,13 +98,14 @@
             android:lineSpacingExtra="4dp" />
     </ScrollView>
 
+    <!-- Panel przycisków sterowania głosem -->
     <LinearLayout
         android:id="@+id/layoutButtons"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:paddingHorizontal="16dp"
-        android:layout_marginBottom="16dp"
+        android:layout_marginBottom="32dp"
         app:layout_constraintBottom_toBottomOf="parent">
 
         <Button
