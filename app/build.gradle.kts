@@ -66,4 +66,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:${camerax_version}")
     implementation("androidx.camera:camera-lifecycle:${camerax_version}")
     implementation("androidx.camera:camera-view:${camerax_version}")
+    
+    // NanoHTTPD for web server
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
 }

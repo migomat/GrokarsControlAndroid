@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -16,6 +18,7 @@ import android.speech.tts.TextToSpeech
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Base64
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -61,6 +64,11 @@ class MainActivity : ComponentActivity() {
     
     private var imageCapture: ImageCapture? = null
     private lateinit var cameraExecutor: ExecutorService
+    private var webServer: GrokarsWebServer? = null
+
+    private val inactivityHandler = Handler(Looper.getMainLooper())
+    private val turnScreenOffRunnable = Runnable { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    private val INACTIVITY_TIMEOUT = 2 * 60 * 1000L // 2 minuty
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,23 +97,22 @@ class MainActivity : ComponentActivity() {
         
         switchVision.setOnCheckedChangeListener { _, isChecked ->
             sharedPrefs.edit().putBoolean("vision_enabled", isChecked).apply()
-            if (isChecked) {
-                if (!checkCameraPermission()) {
-                    requestCameraPermission()
-                } else {
-                    startCamera()
-                }
-            }
+            if (isChecked && !checkCameraPermission()) requestCameraPermission() else startCamera()
         }
 
-        if (switchVision.isChecked && checkCameraPermission()) {
-            startCamera()
-        }
+        if (switchVision.isChecked && checkCameraPermission()) startCamera()
 
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) tts.setLanguage(Locale("pl", "PL"))
         }
 
+        setupSpeechRecognizer()
+        setupButtons()
+        startWebServer()
+        resetInactivityTimer()
+    }
+    
+    private fun setupSpeechRecognizer() {
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
         speechRecognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { tvStatus.text = "Słucham..." }
@@ -114,15 +121,12 @@ class MainActivity : ComponentActivity() {
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() { tvStatus.text = "Przetwarzam..." }
             override fun onError(error: Int) {
-                tvStatus.text = "Błąd mowy"
                 if (isContinuousListening) startVoiceRecognition()
             }
             override fun onResults(results: Bundle?) {
                 val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 if (!matches.isNullOrEmpty()) {
-                    val userText = matches[0]
-                    tvTranscript.text = "Ty: $userText"
-                    processSpeechWithVision(userText)
+                    processSpeechWithVision(matches[0])
                 } else if (isContinuousListening) {
                     startVoiceRecognition()
                 }
@@ -130,35 +134,56 @@ class MainActivity : ComponentActivity() {
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
+    }
 
+    private fun setupButtons() {
         btnSingle.setOnClickListener {
             isContinuousListening = false
             if (checkAudioPermission()) startVoiceRecognition() else requestAudioPermission()
         }
-
         btnContinuous.setOnClickListener {
             isContinuousListening = true
             if (checkAudioPermission()) startVoiceRecognition() else requestAudioPermission()
         }
-
         btnStop.setOnClickListener {
             isContinuousListening = false
             speechRecognizer.stopListening()
             tvStatus.text = "Zatrzymano"
         }
     }
+    
+    private fun startWebServer() {
+        try {
+            webServer = GrokarsWebServer { 
+                runOnUiThread { triggerRemoteCapture() }
+            }
+            webServer?.start()
+        } catch (e: IOException) {
+            e.printStackTrace()
+        }
+    }
+
+    fun triggerRemoteCapture() {
+        resetInactivityTimer()
+        if (switchVision.isChecked) {
+            processSpeechWithVision("zdalne wyzwolenie")
+        } else {
+            Toast.makeText(this, "Vision is disabled", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private fun processSpeechWithVision(text: String) {
+        resetInactivityTimer()
+        runOnUiThread { tvTranscript.text = "Ty: $text" }
         if (switchVision.isChecked && imageCapture != null) {
             tvStatus.text = "Robię zdjęcie..."
             imageCapture?.takePicture(cameraExecutor, object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
                     val bitmap = imageProxyToBitmap(image)
-                    val base64 = bitmapToBase64(bitmap)
                     image.close()
                     runOnUiThread { 
-                        ivThumbnail.setImageBitmap(bitmap) // Aktualizacja miniaturki
-                        sendToRobot(text, base64) 
+                        ivThumbnail.setImageBitmap(bitmap)
+                        sendToRobot(text, bitmapToBase64(bitmap)) 
                     }
                 }
                 override fun onError(exception: ImageCaptureException) {
@@ -281,6 +306,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVoiceRecognition() {
+        resetInactivityTimer()
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pl-PL")
@@ -288,6 +314,12 @@ class MainActivity : ComponentActivity() {
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L)
         }
         speechRecognizer.startListening(intent)
+    }
+    
+    private fun resetInactivityTimer() {
+        inactivityHandler.removeCallbacks(turnScreenOffRunnable)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        inactivityHandler.postDelayed(turnScreenOffRunnable, INACTIVITY_TIMEOUT)
     }
 
     private fun checkAudioPermission() = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -297,8 +329,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        webServer?.stop()
         speechRecognizer.destroy()
         tts.shutdown()
         cameraExecutor.shutdown()
+        inactivityHandler.removeCallbacks(turnScreenOffRunnable) 
     }
 }
